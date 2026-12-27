@@ -2,15 +2,17 @@
 /* ============================================================
    BILL: gather / load / save / print
    ============================================================ */
+let billPrintDate = "";
 function gatherBill(){
   const t=computeTotals();
   return {
     id: editingId || ("B"+Date.now()),
-    invNo:$("invNo").value.trim(), fy:$("invFY").value.trim(), date:$("invDate").value,
+    invNo:$("invNo").value.trim(), fy:$("invFY").value.trim(), date:$("invDate").value, billingDate:billPrintDate,
     cust:{name:$("custName").value.trim(),addr:$("custAddr").value.trim(),gst:$("custGst").value.trim(),phone:$("custPhone").value.trim()},
     items:readItems(),
     taxType:$("taxType").value, rate1:$("taxType").value==="inter" ? 18 : Number($("rate1").value)||0, rate2:Number($("rate2").value)||0,
     carrying:Number($("carrying").value)||0,
+    halting:Number($("halting").value)||0,
     discount:Number($("discount").value)||0,
     roundOff:Number($("roundOff").value)||0,
     totals:t,
@@ -19,9 +21,10 @@ function gatherBill(){
 }
 function loadBill(b){
   editingId=b.id;
+  billPrintDate=b.billingDate||"";
   $("invNo").value=b.invNo; $("invFY").value=b.fy; $("invDate").value=b.date;
   $("custName").value=b.cust.name; $("custAddr").value=b.cust.addr; $("custGst").value=b.cust.gst; $("custPhone").value=b.cust.phone||"";
-  $("taxType").value=b.taxType; $("rate1").value=b.taxType==="inter" ? 18 : b.rate1; $("rate2").value=b.rate2; $("carrying").value=b.carrying||0; $("roundOff").value=b.roundOff;
+  $("taxType").value=b.taxType; $("rate1").value=b.taxType==="inter" ? 18 : b.rate1; $("rate2").value=b.rate2; $("carrying").value=b.carrying||0; $("halting").value=b.halting||0; $("discount").value=b.discount||0; $("roundOff").value=b.roundOff||0;
   $("itemsBody").innerHTML=""; (b.items.length?b.items:[{}]).forEach(addRow);
   applyTaxUI(); recalc();
   $("editingNote").textContent="Editing saved bill "+(b.invNo||b.id);
@@ -29,13 +32,14 @@ function loadBill(b){
 }
 function newBill(){
   editingId=null;
+  billPrintDate=todayISO();
   settings.lastInv=Number(settings.lastInv)||0;
   $("invNo").value=String((settings.lastInv+1)).padStart(3,"0");
   $("invFY").value=settings.fy||"";
   $("invDate").value=todayISO();
   $("custName").value=$("custAddr").value=$("custGst").value=$("custPhone").value="";
   $("custPick").value="";
-  $("taxType").value="intra"; $("rate1").value=9; $("rate2").value=9; $("carrying").value=0; $("roundOff").value=0;
+  $("taxType").value="intra"; $("rate1").value=9; $("rate2").value=9; $("carrying").value=0; $("halting").value=0; $("roundOff").value=0;
   $("itemsBody").innerHTML=""; addRow();
   applyTaxUI(); recalc();
   $("editingNote").textContent="";
@@ -44,12 +48,13 @@ function clearBillForm(options={}){
   const silent = !!options.silent;
   if (!silent && document.querySelectorAll("#itemsBody input, #itemsBody textarea").length && !confirm("Clear the current bill form?")) return;
   editingId=null;
+  billPrintDate=todayISO();
   settings.lastInv=Number(settings.lastInv)||0;
   $("invNo").value=String((settings.lastInv+1)).padStart(3,"0");
   $("invFY").value=settings.fy||""; $("invDate").value=todayISO();
   $("custName").value=$("custAddr").value=$("custGst").value=$("custPhone").value="";
   $("custPick").value=""; $("selectedFlag").classList.remove("show");
-  $("taxType").value="intra"; $("rate1").value=9; $("rate2").value=9; $("carrying").value=0; $("discount").value=0; $("roundOff").value=0;
+  $("taxType").value="intra"; $("rate1").value=9; $("rate2").value=9; $("carrying").value=0; $("halting").value=0; $("discount").value=0; $("roundOff").value=0;
   $("itemsBody").innerHTML=""; addRow();
   applyTaxUI(); recalc();
   $("editingNote").textContent="";
@@ -100,6 +105,7 @@ function renderBillHTML(b){
     if(t.l1) r+=`<tr class="sum"><td colspan="5" style="text-align:right">${t.l1} ${t.r1}%</td><td class="r-amt">${money(t.t1)}</td></tr>`;
     if(t.l2) r+=`<tr class="sum"><td colspan="5" style="text-align:right">${t.l2} ${t.r2}%</td><td class="r-amt">${money(t.t2)}</td></tr>`;
     if(t.carrying) r+=`<tr class="sum"><td colspan="5" style="text-align:right">Coolie</td><td class="r-amt">${money(t.carrying)}</td></tr>`;
+    if(t.halting) r+=`<tr class="sum"><td colspan="5" style="text-align:right">Halting charge</td><td class="r-amt">${money(t.halting)}</td></tr>`;
     if(t.round) r+=`<tr class="sum"><td colspan="5" style="text-align:right">Round off</td><td class="r-amt">${money(t.round)}</td></tr>`;
     return r;
   })();
@@ -118,6 +124,7 @@ function renderBillHTML(b){
       <div class="b-meta">
         <div><b>Invoice No :</b> ${esc(b.invNo)}</div>
         <div>${esc(b.fy)}</div>
+        ${b.billingDate?`<div>${fmtDate(b.billingDate)}</div>`:""}
       </div>
     </div>
     <div class="b-to">
@@ -126,7 +133,7 @@ function renderBillHTML(b){
     </div>
     <table class="b-items">
       <thead><tr>
-        <th style="width:34px">Sl.No</th><th style="width:78px">Date</th><th style="width:60px">HSN</th>
+        <th style="width:34px">Sl.No</th><th style="width:78px">Loading date</th><th style="width:60px">HSN</th>
         <th style="width:110px">Veh No</th><th>Particulars</th><th style="width:90px;text-align:right">Amount</th>
       </tr></thead>
       <tbody>

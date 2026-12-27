@@ -54,6 +54,37 @@ function getSupabaseClient(){
   return currentUser ? supabaseClient() : null;
 }
 
+/* Keep company settings and uploaded images shared across signed-in devices.
+   The backups table is already part of the app schema; this uses one dedicated row. */
+async function loadSharedSettingsFromSupabase(){
+  const sup=getSupabaseClient(); if(!sup)return false;
+  try{
+    const res=await sup.from('backups').select('id,data').eq('name','billing-settings').order('created_at',{ascending:false}).limit(1);
+    if(res.error){console.error('Shared settings load failed:',res.error);return false;}
+    if(res.data&&res.data.length){
+      settings=Object.assign({},DEFAULT_SETTINGS,(res.data[0].data||{}).settings||{});
+      try{save(LS.settings,settings);}catch(err){console.warn('Could not cache shared settings locally:',err);}
+      fillSettings();
+    }else{
+      await saveSharedSettingsToSupabase();
+    }
+    return true;
+  }catch(err){console.error('Shared settings load failed:',err);return false;}
+}
+async function saveSharedSettingsToSupabase(){
+  const sup=getSupabaseClient(); if(!sup)return false;
+  try{
+    const found=await sup.from('backups').select('id').eq('name','billing-settings').order('created_at',{ascending:false}).limit(1);
+    if(found.error){console.error('Shared settings lookup failed:',found.error);return false;}
+    const row={name:'billing-settings',data:{settings}};
+    const res=found.data&&found.data.length
+      ? await sup.from('backups').update(row).eq('id',found.data[0].id)
+      : await sup.from('backups').insert([row]);
+    if(res.error){console.error('Shared settings save failed:',res.error);return false;}
+    return true;
+  }catch(err){console.error('Shared settings save failed:',err);return false;}
+}
+
 async function uploadBackupToSupabase(){
   const sup=getSupabaseClient(); if(!sup){toast('Please log in first');return;}
   const payload={settings,customers,bills,_v:1};

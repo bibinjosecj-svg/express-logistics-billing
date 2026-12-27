@@ -25,6 +25,7 @@ $("saveSettingsBtn").addEventListener("click",()=>{
     acc:$("setAcc").value,ifsc:$("setIfsc").value,fy:$("setFY").value
   });
   save(LS.settings,settings); fillSettings(); toast("Settings saved");
+  saveSharedSettingsToSupabase();
 });
 /* Images are stored as data URLs in localStorage (~5MB limit), so shrink large ones to max 600px. */
 function readImageFile(f,done){
@@ -146,10 +147,11 @@ function wireImageSetting(key,fileId,clearId,label,process){
       settings[key]=url;
       try{save(LS.settings,settings);}catch(err){settings[key]="";toast(label+" image too large — try a smaller file");return;}
       fillSettings();toast(label+" added");
+      saveSharedSettingsToSupabase();
     }));
     e.target.value="";
   });
-  $(clearId).addEventListener("click",()=>{settings[key]="";save(LS.settings,settings);fillSettings();toast(label+" removed");});
+  $(clearId).addEventListener("click",()=>{settings[key]="";save(LS.settings,settings);fillSettings();toast(label+" removed");saveSharedSettingsToSupabase();});
 }
 wireImageSetting("logo","setLogoFile","setLogoClear","Logo",cleanLogo);
 wireImageSetting("seal","setSealFile","setSealClear","Seal",cleanSeal);

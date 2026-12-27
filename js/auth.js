@@ -17,6 +17,7 @@ async function onSignedIn(user){
   $("loginPassword").value = "";
   $("authEmail").textContent = user.email;
   updateSupabaseUI();
+  await loadSharedSettingsFromSupabase();
   // push anything saved on this device while offline / before login, then pull the shared data
   await syncCustomersAndBillsToSupabase({quietSuccess:true});
   await loadCustomersFromSupabase(true);
